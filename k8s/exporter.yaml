@@ -1,0 +1,65 @@
+# Replace every <PLACEHOLDER>. Needs the AKS Key Vault CSI add-on and workload identity.
+# The collector is expected at otel-collector:4318 in the same namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: obsexport
+  annotations:
+    azure.workload.identity/client-id: <CLIENT_ID>
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: obsexport-secrets
+spec:
+  provider: azure
+  parameters:
+    clientID: <CLIENT_ID>
+    keyvaultName: <KEY_VAULT_NAME>
+    tenantId: <TENANT_ID>
+    objects: |
+      array:
+        - |
+          objectName: snowflake-private-key
+          objectType: secret
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: obsexport
+spec:
+  replicas: 1 # more replicas would double-count runs
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: obsexport}
+  template:
+    metadata:
+      labels:
+        app: obsexport
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: obsexport
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: exporter
+          image: <REGISTRY>.azurecr.io/obsexport:0.1.0
+          env:
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector:4318"}
+            - {name: OBS_SOURCES, value: snowflake}
+            - {name: OBS_LAG_MINUTES, value: "45"}
+            - {name: SNOWFLAKE_ACCOUNT, value: <SNOWFLAKE_ACCOUNT>}
+            - {name: SNOWFLAKE_USER, value: <SNOWFLAKE_USER>}
+            - {name: SNOWFLAKE_WAREHOUSE, value: <SNOWFLAKE_WAREHOUSE>}
+            - {name: SNOWFLAKE_PRIVATE_KEY_FILE, value: /secrets/snowflake-private-key}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false}
+          volumeMounts:
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+      volumes:
+        - name: secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes: {secretProviderClass: obsexport-secrets}

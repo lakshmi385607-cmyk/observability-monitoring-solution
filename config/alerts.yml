@@ -1,0 +1,17 @@
+groups:
+  - name: pipelines
+    rules:
+      - alert: PipelineFailureRateHigh
+        expr: >
+          sum by (platform, resource) (rate(pipeline_runs_total{status="failed"}[15m]))
+          / sum by (platform, resource) (rate(pipeline_runs_total[15m])) > 0.2
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.platform }}/{{ $labels.resource }} is failing over 20% of runs"
+      - alert: PipelineTelemetryMissing
+        expr: absent(pipeline_runs_total)
+        for: 15m
+        labels: {severity: critical}
+        annotations:
+          summary: "No pipeline metrics are arriving"

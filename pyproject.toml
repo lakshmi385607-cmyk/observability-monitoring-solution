@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "obsexport"
+version = "0.1.0"
+description = "Exports Snowflake and Databricks pipeline telemetry through OpenTelemetry"
+requires-python = ">=3.11"
+dependencies = ["opentelemetry-sdk>=1.46,<2", "opentelemetry-exporter-otlp-proto-http>=1.46,<2"]
+
+[project.optional-dependencies]
+snowflake = ["snowflake-connector-python>=3.7"]
+databricks = ["databricks-sql-connector>=3.1"]
+dev = ["pytest>=8", "pyyaml>=6", "ruff>=0.5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
